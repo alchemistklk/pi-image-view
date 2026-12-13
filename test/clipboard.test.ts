@@ -85,3 +85,53 @@ describe("native Linux clipboard readers", () => {
 		await expect(readDirectClipboard(linuxEnv, "linux", { ...available("wl-paste"), ...runner(["text/plain\n", tooLargeText]) })).resolves.toEqual({ kind: "empty" });
 	});
 });
+
+describe("native macOS/Windows clipboard reader", () => {
+	const pngHeader = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]);
+	const jpegHeader = new Uint8Array([0xff, 0xd8, 0xff, 0xe0]);
+
+	it("returns PNG and JPEG images directly from getNativeClipboard without spawning", async () => {
+		const getText = vi.fn(async () => "unused");
+		const png = await readDirectClipboard({}, "darwin", {
+			getNativeClipboard: () => ({ getImage: async () => pngHeader, getText }),
+		});
+		expect(png).toEqual({
+			kind: "image",
+			image: { type: "image", mimeType: "image/png", data: Buffer.from(pngHeader).toString("base64") },
+		});
+		expect(getText).not.toHaveBeenCalled();
+
+		const jpeg = await readDirectClipboard({}, "win32", {
+			getNativeClipboard: () => ({ getImage: async () => jpegHeader, getText }),
+		});
+		expect(jpeg).toEqual({
+			kind: "image",
+			image: { type: "image", mimeType: "image/jpeg", data: Buffer.from(jpegHeader).toString("base64") },
+		});
+	});
+
+	it("reads text directly when native getImage reports null", async () => {
+		const payload = await readDirectClipboard({}, "darwin", {
+			getNativeClipboard: () => ({ getImage: async () => null, getText: async () => "hello\n" }),
+		});
+		expect(payload).toEqual({ kind: "text", text: "hello\n" });
+
+		const empty = await readDirectClipboard({}, "darwin", {
+			getNativeClipboard: () => ({ getImage: async () => null, getText: async () => null }),
+		});
+		expect(empty).toEqual({ kind: "empty" });
+	});
+
+	it("defers to Pi's fallback paste handler when clipboard holds file paths", async () => {
+		const getImage = vi.fn(async () => pngHeader);
+		const payload = await readDirectClipboard({}, "darwin", {
+			getNativeClipboard: () => ({
+				getFilePaths: async () => ["/tmp/shot.png"],
+				getImage,
+				getText: async () => null,
+			}),
+		});
+		expect(payload).toEqual({ kind: "empty" });
+		expect(getImage).not.toHaveBeenCalled();
+	});
+});
