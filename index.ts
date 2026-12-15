@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { convertToPng, resizeImage } from "@earendil-works/pi-coding-agent";
-import { getCapabilities, matchesKey } from "@earendil-works/pi-tui";
+import { getCapabilities, getNativeClipboard, matchesKey } from "@earendil-works/pi-tui";
 import {
 	putImageBlob,
 	resolveImageReference,
@@ -61,7 +61,10 @@ export function createImageView() {
 		resizeDetailImage: buildDetailImage,
 		normalizeImageForMatching,
 		isImagePasteInput: (data) => matchesKey(data, "ctrl+v") || matchesKey(data, "alt+v"),
-		createAtomicEditor: (tui, theme, keys, attachImage, baseEditor) => createAtomicMarkerEditor(tui as any, theme as any, keys as any, { readClipboard: readDirectClipboard, attachImage }, baseEditor),
+		createAtomicEditor: (tui, theme, keys, attachImage, baseEditor) => createAtomicMarkerEditor(tui as any, theme as any, keys as any, {
+			readClipboard: () => readDirectClipboard(process.env, process.platform, { getNativeClipboard }),
+			attachImage,
+		}, baseEditor),
 		supportsAtomicEditor: canReadDirectClipboard,
 		storeImage: persistImage,
 		resolveImageReference: resolvePersistedImage,
